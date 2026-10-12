@@ -15,10 +15,9 @@ package participant
 
 import (
 	"sync"
-	"time"
-
 	"threepc/logger"
 	"threepc/protocol"
+	"time"
 )
 
 // Participant est un nœud qui vote puis applique la décision.
@@ -26,10 +25,9 @@ type Participant struct {
 	ID      protocol.NodeID
 	Net     protocol.Network
 	Log     *logger.Logger
-	VoteYes bool // ce que ce participant votera (true = oui), fixé par le scénario
-
-	mu    sync.Mutex     // protège state
-	state protocol.State // état courant : lire avec State(), écrire avec setState()
+	VoteYes bool           // ce que ce participant votera (true = oui), fixé par le scénario
+	mu      sync.Mutex     // protège state
+	state   protocol.State // état courant : lire avec State(), écrire avec setState()
 }
 
 // New crée un participant dans l'état INIT.
@@ -110,40 +108,44 @@ func (p *Participant) handleMessage(msg protocol.Message) {
 
 // onCanCommit : phase 1, le coordinateur demande un vote.
 func (p *Participant) onCanCommit(msg protocol.Message) {
-	// TODO(P3) :
-	//   - si p.VoteYes : setState(StateWaiting) puis reply(MsgVoteYes, msg.TxID)
-	//   - sinon        : setState(StateAborted) puis reply(MsgVoteNo, msg.TxID)
-	//     (un participant qui vote non peut annuler tout de suite)
+	if p.VoteYes {
+		p.setState(protocol.StateWaiting)
+		p.reply(protocol.MsgVoteYes, msg.TxID)
+	} else {
+		p.setState(protocol.StateAborted)
+		p.reply(protocol.MsgVoteNo, msg.TxID)
+	}
 }
 
 // onPreCommit : phase 2, tout le monde a voté oui.
 func (p *Participant) onPreCommit(msg protocol.Message) {
-	// TODO(P3) :
-	//   - n'agir que si l'état est StateWaiting
-	//   - setState(StatePrepared) puis reply(MsgAck, msg.TxID)
+	if p.State() == protocol.StateWaiting {
+		p.setState(protocol.StatePrepared)
+		p.reply(protocol.MsgAck, msg.TxID)
+	}
 }
 
 // onDoCommit : phase 3, validation définitive.
 func (p *Participant) onDoCommit(msg protocol.Message) {
-	// TODO(P3) :
-	//   - setState(StateCommitted) puis reply(MsgHaveCommitted, msg.TxID)
+	p.setState(protocol.StateCommitted)
+	p.reply(protocol.MsgHaveCommitted, msg.TxID)
 }
 
 // onAbort : le coordinateur annule la transaction.
 func (p *Participant) onAbort(msg protocol.Message) {
-	// TODO(P3) :
-	//   - setState(StateAborted)
+	p.setState(protocol.StateAborted)
 }
 
 // onTimeout : aucune nouvelle du coordinateur depuis ParticipantTimeout.
 // C'est ICI que le 3PC diffère du 2PC : le participant décide SEUL.
 func (p *Participant) onTimeout() {
-	// TODO(P3) : appliquer la règle selon p.State()
-	//
-	//   StateInit     -> ABORT  (rien n'a commencé)
-	//   StateWaiting  -> ABORT  (personne n'a reçu PreCommit, donc personne n'a validé)
-	//   StatePrepared -> COMMIT (tout le monde a voté oui)
-	//
-	// Afficher la raison, par exemple :
-	//   p.Log.Event(p.ID, "timeout en état %s -> décision locale %s", ...)
+	s := p.State()
+	switch s {
+	case protocol.StateInit, protocol.StateWaiting:
+		p.setState(protocol.StateAborted)
+		p.Log.Event(p.ID, "timeout en état %s -> décision locale ABORT", s)
+	case protocol.StatePrepared:
+		p.setState(protocol.StateCommitted)
+		p.Log.Event(p.ID, "timeout en état %s -> décision locale COMMIT", s)
+	}
 }
