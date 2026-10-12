@@ -124,7 +124,15 @@ func (cl *cluster) printSummary(decision protocol.Decision) {
 
 // checkConsistency retourne true si tous les participants sont dans le même état.
 func checkConsistency(parts []*participant.Participant) bool {
-	// TODO(P4) : comparer parts[i].State() à parts[0].State() pour chaque i.
+	if len(parts) == 0 {
+		return true
+	}
+	first := parts[0].State()
+	for _, p := range parts[1:] {
+		if p.State() != first {
+			return false
+		}
+	}
 	return true
 }
 
@@ -139,18 +147,22 @@ func runNominal() {
 // runVoteNo : P2 vote non.
 // Attendu : le coordinateur envoie ABORT, tout le monde finit ABORTED.
 func runVoteNo() {
-	// TODO(P4) : copier runNominal avec les votes {true, false, true}.
+	cl := setup([]bool{true, false, true}) // P2 vote non
+	cl.log.Title("Scénario vote-no : P2 vote NON")
+	decision := cl.execute("tx-2")
+	cl.printSummary(decision)
 }
 
 // runCoordinatorCrash : le coordinateur crashe après la phase 2.
 // Attendu : les participants, en PREPARED, valident seuls sur timeout.
 // C'est l'AVANTAGE du 3PC sur le 2PC (en 2PC ils resteraient bloqués).
 func runCoordinatorCrash() {
-	// TODO(P4) :
-	//   cl := setup(...)
-	//   cl.coord.CrashAfterPreCommit = true
-	//   cl.coord.OnCrash = func() { cl.net.Crash(protocol.CoordinatorID) }
-	//   puis titre, execute, printSummary
+	cl := setup([]bool{true, true, true})
+	cl.coord.CrashAfterPreCommit = true
+	cl.coord.OnCrash = func() { cl.net.Crash(protocol.CoordinatorID) }
+	cl.log.Title("Scénario coord-crash : le coordinateur crashe après PreCommit")
+	decision := cl.execute("tx-3")
+	cl.printSummary(decision)
 }
 
 // runPartition : le réseau se coupe juste avant la phase 2,
@@ -162,16 +174,16 @@ func runCoordinatorCrash() {
 //
 // C'est la LIMITE du 3PC.
 func runPartition() {
-	// TODO(P4) :
-	//   cl := setup(...)
-	//   cl.coord.BeforePreCommit = func() {
-	//       cl.net.Partition([]protocol.NodeID{0, 1}, []protocol.NodeID{2, 3})
-	//   }
-	//   cl.coord.CrashAfterPreCommit = true
-	//   cl.coord.OnCrash = ...
-	//   puis titre, execute, printSummary
-	//
-	// Le PreCommit envoyé à P2 et P3 est perdu par la partition.
-	// P1 est PREPARED, P2 et P3 sont restés WAITING : leurs timeouts
-	// prennent des décisions opposées. À expliquer à l'oral !
+	cl := setup([]bool{true, true, true})
+	// Juste avant la phase 2 : le réseau se coupe en deux groupes.
+	cl.coord.BeforePreCommit = func() {
+		cl.net.Partition([]protocol.NodeID{0, 1}, []protocol.NodeID{2, 3})
+	}
+	cl.coord.CrashAfterPreCommit = true
+	cl.coord.OnCrash = func() { cl.net.Crash(protocol.CoordinatorID) }
+	cl.log.Title("Scénario partition : réseau coupé {COORD,P1} / {P2,P3} puis crash")
+	decision := cl.execute("tx-4")
+	cl.printSummary(decision)
+	// Le PreCommit destiné à P2 et P3 est perdu : P1 est PREPARED (COMMIT sur
+	// timeout), P2 et P3 sont restés WAITING (ABORT sur timeout) => incohérence.
 }
