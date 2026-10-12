@@ -5,7 +5,7 @@
 // Ce qui est DÉJÀ fourni : la livraison de base des messages (avec latence).
 // Les autres membres peuvent donc tester leur code avant que ta partie soit finie.
 //
-// Ce qu'il te reste à faire (cherche "TODO(P1)") :
+// Partie complétée :
 //  1. Crash()      : marquer un nœud comme mort
 //  2. Partition()  : couper le réseau en plusieurs groupes
 //  3. Heal()       : réparer le réseau
@@ -13,6 +13,7 @@
 package network
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -84,29 +85,58 @@ func (n *SimNetwork) Inbox(id protocol.NodeID) <-chan protocol.Message {
 // Crash simule la panne franche d'un nœud : à partir de maintenant,
 // tous les messages qu'il envoie ou qu'on lui envoie sont perdus.
 func (n *SimNetwork) Crash(id protocol.NodeID) {
-	// TODO(P1) :
-	//   - verrouiller n.mu (n.mu.Lock() + defer n.mu.Unlock())
-	//   - mettre n.crashed[id] à true
-	//   - afficher l'événement : n.log.Event(id, "*** CRASH ***")
+	n.mu.Lock()
+	defer n.mu.Unlock() // libère le verrou automatiquement en fin de fonction
+
+	// Le nœud est marqué comme mort : canDeliver refusera désormais
+	// tout message qu'il envoie ou qui lui est destiné.
+	n.crashed[id] = true
+	n.log.Event(id, "*** CRASH ***")
 }
 
 // Partition coupe le réseau en groupes isolés.
 // Exemple : Partition([]NodeID{0, 1}, []NodeID{2, 3})
 // => 0 et 1 se parlent, 2 et 3 se parlent, mais les deux groupes non.
 func (n *SimNetwork) Partition(groups ...[]protocol.NodeID) {
-	// TODO(P1) :
-	//   - verrouiller n.mu
-	//   - vider n.partition puis, pour chaque groupe i, mettre n.partition[id] = i
-	//   - afficher la partition avec n.log.Info(...)
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	// On repart d'une map vide pour effacer une éventuelle partition précédente.
+	n.partition = make(map[protocol.NodeID]int)
+
+	// Chaque nœud reçoit le numéro de son groupe (0, 1, 2...).
+	// Deux nœuds avec le même numéro pourront se parler, les autres non.
+	for numGroupe, groupe := range groups {
+		for _, id := range groupe {
+			n.partition[id] = numGroupe
+		}
+	}
+
+	// Affichage lisible, ex. : "PARTITION : [COORD P1] | [P2 P3]"
+	affichage := ""
+	for i, groupe := range groups {
+		if i > 0 {
+			affichage += " | "
+		}
+		noms := []string{}
+		for _, id := range groupe {
+			noms = append(noms, logger.NodeName(id))
+		}
+		affichage += "[" + strings.Join(noms, " ") + "]"
+	}
+	n.log.Info("*** PARTITION RÉSEAU : %s ***", affichage)
 }
 
 // Heal supprime la partition : tout le monde peut de nouveau communiquer.
 // (Les nœuds crashés restent crashés.)
 func (n *SimNetwork) Heal() {
-	// TODO(P1) :
-	//   - verrouiller n.mu
-	//   - vider n.partition
-	//   - afficher n.log.Info("réseau réparé")
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	// Une map vide signifie "pas de partition" : tout le monde se reparle.
+	// On ne touche pas à n.crashed : un nœud crashé reste crashé.
+	n.partition = make(map[protocol.NodeID]int)
+	n.log.Info("*** réseau réparé ***")
 }
 
 // canDeliver indique si un message de "from" vers "to" peut passer.
@@ -116,6 +146,26 @@ func (n *SimNetwork) Heal() {
 //     ne sont pas dans le même groupe      -> false
 //   - sinon                                -> true
 func (n *SimNetwork) canDeliver(from, to protocol.NodeID) bool {
-	// TODO(P1) : implémenter les règles ci-dessus (penser à verrouiller n.mu).
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	// Règle 1 : un nœud crashé n'envoie ni ne reçoit plus rien.
+	// (Une clé absente de la map vaut false : un nœud jamais crashé est vivant.)
+	if n.crashed[from] || n.crashed[to] {
+		return false
+	}
+
+	// Règle 2 : si une partition est active, les deux nœuds
+	// doivent être dans le même groupe.
+	if len(n.partition) > 0 {
+		groupeFrom, okFrom := n.partition[from]
+		groupeTo, okTo := n.partition[to]
+		// Un nœud absent de tous les groupes est considéré comme isolé.
+		if !okFrom || !okTo || groupeFrom != groupeTo {
+			return false
+		}
+	}
+
+	// Règle 3 : dans tous les autres cas, le message passe.
 	return true
 }
