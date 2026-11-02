@@ -4,11 +4,12 @@
 //   - printSummary()       : affiche l'état final de chaque nœud
 //   - checkConsistency()   : vérifie que tous les participants ont décidé pareil
 //
-// Les 4 scénarios :
+// Les 5 scénarios :
 //  1. runNominal()           : tout le monde vote oui
 //  2. runVoteNo()            : un participant vote non
 //  3. runCoordinatorCrash()  : le coordinateur crashe après PreCommit
-//  4. runPartition()         : partition réseau -> incohérence (limite du 3PC)
+//  4. runCrashMid()          : le coordinateur crashe pendant PreCommit -> terminaison
+//  5. runPartition()         : partition réseau -> incohérence (limite du 3PC)
 package scenario
 
 import (
@@ -34,6 +35,7 @@ func All() []Scenario {
 		{"nominal", "tout le monde vote oui, la transaction est validée", runNominal},
 		{"vote-no", "un participant vote non, tout le monde annule", runVoteNo},
 		{"coord-crash", "le coordinateur crashe après PreCommit, les participants terminent seuls", runCoordinatorCrash},
+		{"crash-mid", "le coordinateur crashe pendant PreCommit, la terminaison rétablit la cohérence", runCrashMid},
 		{"partition", "partition réseau pendant PreCommit : incohérence (limite du 3PC)", runPartition},
 	}
 }
@@ -81,6 +83,14 @@ func setup(votes []bool) *cluster {
 	}
 	for i, id := range partIDs {
 		cl.parts = append(cl.parts, participant.New(id, net, log, votes[i]))
+	}
+	// Chaque participant connaît les autres (pour le protocole de terminaison).
+	for _, p := range cl.parts {
+		for _, id := range partIDs {
+			if id != p.ID {
+				p.Peers = append(p.Peers, id)
+			}
+		}
 	}
 	return cl
 }
@@ -152,7 +162,8 @@ func runVoteNo() {
 }
 
 // runCoordinatorCrash : le coordinateur crashe après la phase 2.
-// Attendu : les participants, en PREPARED, valident seuls sur timeout.
+// Attendu : sur timeout, les participants lancent la terminaison, P1 (plus
+// petit ID) est élu. Tous sont PREPARED donc il fait valider tout le monde.
 // C'est l'AVANTAGE du 3PC sur le 2PC (en 2PC ils resteraient bloqués).
 func runCoordinatorCrash() {
 	cl := setup([]bool{true, true, true})
@@ -163,14 +174,35 @@ func runCoordinatorCrash() {
 	cl.printSummary(decision)
 }
 
+// runCrashMid : le coordinateur crashe AU MILIEU de la phase 2 : seul P1
+// reçoit PreCommit. Pour le simuler, on coupe le réseau juste avant
+// PreCommit, puis on le répare juste après le crash.
+// Attendu : P2 et P3 (WAITING) lancent la terminaison, P1 (PREPARED, plus
+// petit ID) est élu et fait valider tout le monde => COHÉRENT.
+// Sans terminaison, P1 validerait et P2, P3 annuleraient.
+func runCrashMid() {
+	cl := setup([]bool{true, true, true})
+	cl.coord.BeforePreCommit = func() {
+		cl.net.Partition([]protocol.NodeID{0, 1}, []protocol.NodeID{2, 3})
+	}
+	cl.coord.CrashAfterPreCommit = true
+	cl.coord.OnCrash = func() {
+		cl.net.Crash(protocol.CoordinatorID)
+		cl.net.Heal()
+	}
+	cl.log.Title("Scénario crash-mid : seul P1 reçoit PreCommit, puis le coordinateur crashe")
+	decision := cl.execute("tx-5")
+	cl.printSummary(decision)
+}
+
 // runPartition : le réseau se coupe juste avant la phase 2,
-// puis le coordinateur crashe.
+// puis le coordinateur crashe. Le réseau reste coupé.
 // Groupes : {COORD, P1} et {P2, P3}.
-// Attendu : P1 reçoit PreCommit -> COMMIT sur timeout,
+// Attendu : chaque côté lance la terminaison sans voir l'autre.
+//   - {P2, P3} élit P2 : personne n'est PREPARED -> ABORT ;
+//   - P1, seul, s'élit : il est PREPARED -> COMMIT.
 //
-//	P2 et P3 ne le reçoivent pas -> ABORT sur timeout => INCOHÉRENT.
-//
-// C'est la LIMITE du 3PC.
+// => INCOHÉRENT. C'est la LIMITE du 3PC.
 func runPartition() {
 	cl := setup([]bool{true, true, true})
 	// Juste avant la phase 2 : le réseau se coupe en deux groupes.
@@ -182,6 +214,4 @@ func runPartition() {
 	cl.log.Title("Scénario partition : réseau coupé {COORD,P1} / {P2,P3} puis crash")
 	decision := cl.execute("tx-4")
 	cl.printSummary(decision)
-	// Le PreCommit destiné à P2 et P3 est perdu : P1 est PREPARED (COMMIT sur
-	// timeout), P2 et P3 sont restés WAITING (ABORT sur timeout) => incohérence.
 }

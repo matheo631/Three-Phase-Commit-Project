@@ -28,7 +28,7 @@ Aucun état d'un participant n'est voisin à la fois de « commit » et de « ab
 | En attente (a voté oui) | Il n'a pas reçu PreCommit, donc il n'a pas envoyé d'ACK : le coordinateur n'a pas pu envoyer DoCommit, personne n'a encore validé | Abort |
 | Préparé (a reçu PreCommit) | Tout le monde a voté oui | Commit |
 
-Ces règles locales ne suffisent que si tous les participants ont reçu les mêmes messages. Si le coordinateur tombe en panne au milieu de l'envoi de PreCommit, certains sont préparés et d'autres non. Les participants restants élisent alors un nouveau coordinateur, qui collecte les états de chacun : si au moins un participant est préparé, il fait valider tout le monde, sinon il annule. C'est le **protocole de terminaison**.
+Ces règles locales ne suffisent que si tous les participants ont reçu les mêmes messages. Si le coordinateur tombe en panne au milieu de l'envoi de PreCommit, certains sont préparés et d'autres non. Les participants restants élisent alors un nouveau coordinateur (dans notre démo, le plus petit ID joignable), qui collecte les états de chacun : si au moins un participant est préparé, il refait PreCommit puis DoCommit pour tout le monde, sinon il annule. C'est le **protocole de terminaison**.
 
 ## Hypothèses et fautes tolérées
 
@@ -49,7 +49,7 @@ Il repose sur trois hypothèses :
 | Principe simple, proche du 2PC | Hypothèse synchrone irréaliste sur un vrai réseau |
 | Règles de timeout locales et déterministes | Pas de tolérance aux fautes byzantines |
 
-La limite majeure est la partition : si une partie des participants reçoit PreCommit et l'autre non, le premier groupe valide sur timeout et le second annule. Le protocole échange donc la sûreté contre la non-blocance.
+La limite majeure est la partition : si une partie des participants reçoit PreCommit et l'autre non, chaque côté élit son propre coordinateur. Le côté qui contient un participant préparé valide, l'autre annule. Le protocole échange donc la sûreté contre la non-blocance.
 
 ## Réponses aux questions
 
@@ -67,11 +67,11 @@ Synchrone. Les délais de messages sont supposés bornés, ce qui rend les timeo
 
 **Q1. Quelle partie de votre algorithme avez-vous choisi d'implémenter ?**
 
-Le protocole complet côté coordinateur et participants : les 3 phases (CanCommit, PreCommit, DoCommit), l'annulation, et surtout la règle de timeout des participants qui rend le 3PC non bloquant (en attente -> abort, préparé -> commit). Le réseau simulé permet d'injecter des pannes franches et des partitions. Nous n'avons pas implémenté le protocole de terminaison (élection d'un nouveau coordinateur).
+Le protocole complet côté coordinateur et participants : les 3 phases (CanCommit, PreCommit, DoCommit) et l'annulation. Nous avons aussi implémenté ce qui rend le 3PC non bloquant : le protocole de terminaison, en version simplifiée. Quand le coordinateur ne répond plus, les participants s'échangent leur état et le plus petit ID joignable devient le nouveau coordinateur. Il applique la règle de Skeen : si un participant est préparé, il refait PreCommit puis DoCommit pour tout le monde, sinon il annule. Le réseau simulé permet d'injecter des pannes franches et des partitions.
 
 **Q2. Votre code permet-il de visualiser un scénario de consensus ?**
 
-Oui. Chaque message envoyé, reçu ou perdu et chaque changement d'état est affiché avec l'heure et une couleur par nœud. Un résumé final donne l'état de chaque participant et indique si la décision est cohérente. Les 4 scénarios montrent le déroulé normal, l'annulation sur un vote non, l'avantage du 3PC (crash du coordinateur sans blocage) et sa limite (incohérence en cas de partition).
+Oui. Chaque message envoyé, reçu ou perdu et chaque changement d'état est affiché avec l'heure et une couleur par nœud. Un résumé final donne l'état de chaque participant et indique si la décision est cohérente. Les 5 scénarios montrent le déroulé normal, l'annulation sur un vote non, l'avantage du 3PC (crash du coordinateur sans blocage), le protocole de terminaison (crash au milieu de PreCommit, rattrapé par l'élection d'un nouveau coordinateur) et la limite du 3PC (incohérence en cas de partition).
 
 ## Utilisation réelle
 

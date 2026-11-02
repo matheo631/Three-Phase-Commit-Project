@@ -42,14 +42,19 @@ const (
 
 	// Annulation (possible pendant les phases 1 et 2)
 	MsgAbort MsgType = "ABORT" // coordinateur -> participants : "annulez"
+
+	// Protocole de terminaison (entre participants, quand le coordinateur ne répond plus)
+	MsgStateReq   MsgType = "STATE_REQ"   // participant -> participants : "dans quel état es-tu ?"
+	MsgStateReply MsgType = "STATE_REPLY" // participant -> participant : "voici mon état" (champ State)
 )
 
 // Message est l'unique structure qui circule sur le réseau simulé.
 type Message struct {
-	From NodeID  // expéditeur
-	To   NodeID  // destinataire
-	Type MsgType // type du message (voir constantes ci-dessus)
-	TxID string  // identifiant de la transaction, ex. "tx-1"
+	From  NodeID  // expéditeur
+	To    NodeID  // destinataire
+	Type  MsgType // type du message (voir constantes ci-dessus)
+	TxID  string  // identifiant de la transaction, ex. "tx-1"
+	State State   // état de l'expéditeur (utile pour STATE_REPLY)
 }
 
 // ---------------------------------------------------------------------------
@@ -59,10 +64,13 @@ type Message struct {
 // State est l'état courant d'un participant (machine à états du 3PC).
 //
 //	INIT --(vote oui)--> WAITING --(PreCommit)--> PREPARED --(DoCommit)--> COMMITTED
-//	  |                     |                         |
-//	  +--(vote non)---------+--(Abort ou timeout)--> ABORTED
-//	                                                  |
-//	                        PREPARED --(timeout)--> COMMITTED   <- règle clé du 3PC
+//	  |                     |
+//	  +--(vote non)---------+--(Abort)--> ABORTED
+//
+// Si le coordinateur ne répond plus (timeout) :
+//   - INIT : ABORTED, le participant n'a pas voté donc personne n'a pu valider ;
+//   - WAITING ou PREPARED : protocole de terminaison, le plus petit ID
+//     joignable devient le nouveau coordinateur et décide pour tous.
 type State string
 
 const (

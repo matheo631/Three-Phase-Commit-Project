@@ -1,4 +1,4 @@
-// Tests des 4 scénarios : on vérifie la décision du coordinateur
+// Tests des 5 scénarios : on vérifie la décision du coordinateur
 // et l'état final de chaque participant.
 //
 //	go test ./...
@@ -46,7 +46,22 @@ func TestCoordinatorCrash(t *testing.T) {
 	cl.coord.CrashAfterPreCommit = true
 	cl.coord.OnCrash = func() { cl.net.Crash(protocol.CoordinatorID) }
 	expectDecision(t, cl.execute("tx-3"), protocol.DecisionNone)
-	// Avantage du 3PC : sans coordinateur, les participants PREPARED valident seuls.
+	// Avantage du 3PC : sans coordinateur, les participants terminent seuls.
+	expectStates(t, cl, protocol.StateCommitted, protocol.StateCommitted, protocol.StateCommitted)
+}
+
+func TestCrashMid(t *testing.T) {
+	cl := setup([]bool{true, true, true})
+	cl.coord.BeforePreCommit = func() {
+		cl.net.Partition([]protocol.NodeID{0, 1}, []protocol.NodeID{2, 3})
+	}
+	cl.coord.CrashAfterPreCommit = true
+	cl.coord.OnCrash = func() {
+		cl.net.Crash(protocol.CoordinatorID)
+		cl.net.Heal()
+	}
+	expectDecision(t, cl.execute("tx-5"), protocol.DecisionNone)
+	// Seul P1 a reçu PreCommit : la terminaison élit P1, qui fait valider tout le monde.
 	expectStates(t, cl, protocol.StateCommitted, protocol.StateCommitted, protocol.StateCommitted)
 }
 
