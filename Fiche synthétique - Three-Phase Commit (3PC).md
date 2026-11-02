@@ -20,15 +20,15 @@ Par rapport au 2PC, la seule nouveauté est la phase PreCommit : elle annonce la
 
 ## Propriété clé : le non-blocage
 
-Aucun état d'un participant n'est voisin à la fois de « commit » et de « abort ». Un participant qui perd le contact avec le coordinateur peut donc toujours décider seul, sans risque, selon l'état où il se trouve.
+Aucun état d'un participant n'est voisin à la fois de « commit » et de « abort ». Un participant qui perd le contact avec le coordinateur n'est donc jamais bloqué : il décide selon l'état où il se trouve.
 
 | État du participant au timeout | Ce qu'il sait | Décision |
 | --- | --- | --- |
 | Initial (n'a pas voté) | Rien n'a commencé | Abort |
-| En attente (a voté oui) | Personne n'a reçu PreCommit, donc personne n'a validé | Abort |
+| En attente (a voté oui) | Il n'a pas reçu PreCommit, donc il n'a pas envoyé d'ACK : le coordinateur n'a pas pu envoyer DoCommit, personne n'a encore validé | Abort |
 | Préparé (a reçu PreCommit) | Tout le monde a voté oui | Commit |
 
-En cas de panne du coordinateur, les participants restants peuvent aussi élire un nouveau coordinateur. Celui-ci collecte les états de chacun et termine la transaction : c'est le **protocole de terminaison**.
+Ces règles locales ne suffisent que si tous les participants ont reçu les mêmes messages. Si le coordinateur tombe en panne au milieu de l'envoi de PreCommit, certains sont préparés et d'autres non. Les participants restants élisent alors un nouveau coordinateur, qui collecte les états de chacun : si au moins un participant est préparé, il fait valider tout le monde, sinon il annule. C'est le **protocole de terminaison**.
 
 ## Hypothèses et fautes tolérées
 
@@ -64,4 +64,4 @@ Le 3PC est surtout un protocole de référence académique : il est rarement dé
 - **2PC classique** : standard XA, ou `PREPARE TRANSACTION` dans PostgreSQL, en acceptant le risque de blocage.
 - **2PC sur un coordinateur répliqué par consensus** : Google Spanner exécute un 2PC entre groupes Paxos, ce qui rend le coordinateur tolérant aux pannes. C'est aussi l'idée du *Paxos Commit* de Gray et Lamport.
 
-Question ouverte : trouver et sourcer un système qui implémente un 3PC ou une variante, avant la présentation.
+À retenir : plutôt que d'ajouter une phase comme le 3PC, l'industrie supprime le blocage du 2PC en répliquant le coordinateur.

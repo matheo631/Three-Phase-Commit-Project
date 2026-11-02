@@ -5,8 +5,6 @@
 //	go run . -list                    liste les scénarios
 //	go run . -scenario nominal        lance un scénario
 //	go run . -scenario all            lance tous les scénarios à la suite
-//
-// Fichier COMMUN, déjà complet.
 package main
 
 import (

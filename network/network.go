@@ -1,11 +1,7 @@
 // Package network simule le réseau entre les nœuds avec des canaux Go.
 //
-// RESPONSABLE : Personne 1
-//
-// Ce qui est DÉJÀ fourni : la livraison de base des messages (avec latence).
-// Les autres membres peuvent donc tester leur code avant que ta partie soit finie.
-//
-// Partie complétée :
+// Chaque message est livré avec une latence (protocol.NetworkDelay).
+// On peut aussi injecter des pannes :
 //  1. Crash()      : marquer un nœud comme mort
 //  2. Partition()  : couper le réseau en plusieurs groupes
 //  3. Heal()       : réparer le réseau

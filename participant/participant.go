@@ -1,16 +1,11 @@
 // Package participant implémente un participant du Three-Phase Commit.
 //
-// RESPONSABLE : Personne 3
-//
-// Ce qui est DÉJÀ fourni : la structure, la boucle Run(), l'aiguillage des
-// messages (handleMessage) et la gestion thread-safe de l'état.
-//
-// Ce qu'il te reste à faire (cherche "TODO(P3)") :
-//  1. onCanCommit() : voter
+// Un participant est une machine à états (voir protocol.State) :
+//  1. onCanCommit() : voter oui ou non
 //  2. onPreCommit() : passer en PREPARED et répondre ACK
 //  3. onDoCommit()  : valider
 //  4. onAbort()     : annuler
-//  5. onTimeout()   : LA règle clé du 3PC (c'est elle qu'on montre à l'oral)
+//  5. onTimeout()   : la règle clé du 3PC, le participant décide seul
 package participant
 
 import (
@@ -41,14 +36,14 @@ func New(id protocol.NodeID, net protocol.Network, log *logger.Logger, voteYes b
 	}
 }
 
-// State retourne l'état courant (lecture thread-safe). (DÉJÀ FOURNI)
+// State retourne l'état courant (lecture thread-safe).
 func (p *Participant) State() protocol.State {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.state
 }
 
-// setState change l'état et affiche la transition. (DÉJÀ FOURNI)
+// setState change l'état et affiche la transition.
 func (p *Participant) setState(s protocol.State) {
 	p.mu.Lock()
 	old := p.state
@@ -57,20 +52,20 @@ func (p *Participant) setState(s protocol.State) {
 	p.Log.Event(p.ID, "état %s -> %s", old, s)
 }
 
-// isFinished indique si le participant est dans un état final. (DÉJÀ FOURNI)
+// isFinished indique si le participant est dans un état final.
 func (p *Participant) isFinished() bool {
 	s := p.State()
 	return s == protocol.StateCommitted || s == protocol.StateAborted
 }
 
-// reply envoie un message au coordinateur. (DÉJÀ FOURNI)
+// reply envoie un message au coordinateur.
 func (p *Participant) reply(t protocol.MsgType, txID string) {
 	p.Log.Event(p.ID, "répond %s", t)
 	p.Net.Send(protocol.Message{From: p.ID, To: protocol.CoordinatorID, Type: t, TxID: txID})
 }
 
 // Run est la boucle principale du participant. Elle s'arrête quand le
-// participant atteint un état final (ou à SimulationDeadline). (DÉJÀ FOURNI)
+// participant atteint un état final (ou à SimulationDeadline).
 //
 // À chaque tour, trois choses peuvent arriver :
 //   - un message arrive          -> handleMessage
@@ -91,7 +86,7 @@ func (p *Participant) Run() {
 	}
 }
 
-// handleMessage aiguille un message vers la bonne fonction. (DÉJÀ FOURNI)
+// handleMessage aiguille un message vers la bonne fonction.
 func (p *Participant) handleMessage(msg protocol.Message) {
 	p.Log.Event(p.ID, "reçoit %s", msg.Type)
 	switch msg.Type {

@@ -1,7 +1,5 @@
 // Package logger affiche les événements de la simulation de façon lisible :
 // horodatage relatif, nom du nœud et une couleur par nœud.
-//
-// Fichier COMMUN, déjà complet : il n'y a rien à modifier ici.
 package logger
 
 import (

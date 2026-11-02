@@ -4,16 +4,32 @@ Projet CPE Lyon 4ICS - TP Recherche et Programmation Distribuée.
 
 Simulation locale du protocole 3PC : un coordinateur et 3 participants, chacun dans une goroutine. Ils communiquent par des canaux Go via un réseau simulé capable de crasher un nœud ou de couper le réseau en deux.
 
+La fiche synthétique est dans [`Fiche synthétique - Three-Phase Commit (3PC).md`](<Fiche synthétique - Three-Phase Commit (3PC).md>).
+
+## Groupe
+
+| Membre | Rôle |
+| --- | --- |
+| Mathéo Blachier | Squelette commun (`protocol`, `logger`, `main`), réseau simulé (`network`), fiche synthétique |
+| Hugo Bertagna | Coordinateur (`coordinator`) : les 3 phases, envoi et collecte des réponses |
+| François-Daniel Dao | Participant (`participant`) : machine à états et règle du timeout |
+| _(prénom)_ Rouhette | Scénarios de démonstration (`scenario`) et vérification de la cohérence |
+
 ## Lancer la démo
 
-Prérequis : Go 1.22 ou plus récent. Aucune dépendance externe : uniquement la bibliothèque standard.
+Prérequis : Go 1.24.x (testé avec Go 1.24.13). Aucune dépendance externe : uniquement la bibliothèque standard.
 
 ```bash
 go run . -list                   # liste les scénarios
 go run . -scenario nominal       # lance un scénario
 go run . -scenario all           # lance les 4 scénarios à la suite
 go build ./... && go vet ./...   # vérifie que tout compile
+go test ./...                    # vérifie le résultat des 4 scénarios
+go run -race . -scenario all     # détecteur de data races
+go test -race ./...
 ```
+
+Sous Windows, `-race` a besoin de cgo, donc d'un compilateur C (`gcc`, par exemple MinGW-w64) dans le `PATH`. Sous Linux et macOS, il fonctionne directement.
 
 ## Les 4 scénarios
 
@@ -24,40 +40,36 @@ go build ./... && go vet ./...   # vérifie que tout compile
 | `coord-crash` | Le coordinateur crashe après PreCommit | Tous COMMITTED | **L'avantage du 3PC** : pas de blocage |
 | `partition` | Réseau coupé en {COORD, P1} / {P2, P3}, puis crash | P1 COMMITTED, P2 et P3 ABORTED | **La limite du 3PC** : incohérence |
 
+## Questions de l'exercice 2
+
+**Quelle partie de l'algorithme avons-nous implémentée ?** Le protocole complet côté coordinateur et participants : les 3 phases (CanCommit, PreCommit, DoCommit), l'annulation, et surtout la règle de timeout des participants qui rend le 3PC non bloquant (en attente -> abort, préparé -> commit). Le réseau simulé permet d'injecter des pannes franches et des partitions. Nous n'avons pas implémenté le protocole de terminaison (élection d'un nouveau coordinateur).
+
+**Le code permet-il de visualiser un scénario de consensus ?** Oui. Chaque message envoyé, reçu ou perdu et chaque changement d'état est affiché avec l'heure et une couleur par nœud. Un résumé final donne l'état de chaque participant et indique si la décision est cohérente :
+
+```
+[+ 0.40s] P1    | état INIT -> WAITING
+[+ 0.40s] P1    | répond VOTE_YES
+...
+===== Résumé =====
+           COORD : décision COMMIT
+           => COHÉRENT : tous les participants ont pris la même décision
+```
+
 ## Structure du projet
 
 ```
-3pc-demo/
-├── go.mod                    module "threepc"
-├── main.go                   COMMUN  - ligne de commande (complet)
-├── protocol/protocol.go      COMMUN  - types, états, constantes (FIGÉ)
-├── logger/logger.go          COMMUN  - affichage coloré (complet)
-├── network/network.go        Personne 1 - réseau simulé, crash, partition
-├── coordinator/coordinator.go Personne 2 - coordinateur, 3 phases
-├── participant/participant.go Personne 3 - participant, règle du timeout
-└── scenario/scenario.go      Personne 4 - scénarios de démo
+Three-Phase-Commit-Project/
+├── go.mod                       module "threepc"
+├── main.go                      ligne de commande
+├── protocol/protocol.go         types, états, constantes, interface réseau
+├── logger/logger.go             affichage coloré
+├── network/network.go           réseau simulé, crash, partition
+├── coordinator/coordinator.go   coordinateur, 3 phases
+├── participant/participant.go   participant, règle du timeout
+└── scenario/
+    ├── scenario.go              scénarios de démo
+    └── scenario_test.go         tests des 4 scénarios
 ```
-
-Chaque fichier commence par un commentaire qui indique son responsable, ce qui est déjà fourni et ce qu'il reste à faire.
-
-## Répartition du travail
-
-| Personne | Fichier | À compléter |
-| --- | --- | --- |
-| 1 | `network/network.go` | `Crash`, `Partition`, `Heal`, `canDeliver` |
-| 2 | `coordinator/coordinator.go` | `broadcast`, `collect`, `phaseCanCommit`, `phasePreCommit`, `waitAcks`, `phaseDoCommit` |
-| 3 | `participant/participant.go` | `onCanCommit`, `onPreCommit`, `onDoCommit`, `onAbort`, `onTimeout` |
-| 4 | `scenario/scenario.go` | `checkConsistency`, `runVoteNo`, `runCoordinatorCrash`, `runPartition` |
-
-Pour trouver tes tâches : `grep -rn "TODO(P1)" .` (remplace P1 par ton numéro).
-
-## Règles pour éviter les conflits
-
-1. **Chacun ne modifie que son fichier.** Un package par personne : les noms de fonctions et de variables ne peuvent pas entrer en collision.
-2. **`protocol/protocol.go` est figé.** Il définit les noms partagés (messages, états, constantes). Une modification se décide à 4, puis une seule personne la fait.
-3. **On ne change pas les signatures** des fonctions déjà déclarées : les autres packages les appellent.
-4. **Pas de dépendance externe.** Bibliothèque standard uniquement, donc pas de conflit dans `go.mod`.
-5. **Le projet compile toujours.** Avant chaque commit : `gofmt -w . && go vet ./... && go build ./...`
 
 ## Qui dépend de qui
 
@@ -68,17 +80,11 @@ main ──> scenario ──> coordinator ──┐
                  └──> logger ───────┘
 ```
 
-Le coordinateur et les participants ne connaissent que l'interface `protocol.Network`, jamais le réseau concret. La livraison simple des messages est déjà fournie dans `network`, donc les Personnes 2 et 3 peuvent tester sans attendre la Personne 1.
+Le coordinateur et les participants ne connaissent que l'interface `protocol.Network`, jamais le réseau concret.
 
-## Ordre conseillé pour tester
+## Organisation du travail
 
-1. Personnes 2 et 3 en premier : `go run . -scenario nominal` doit afficher COMMITTED pour tous.
-2. Personne 4 : `vote-no` fonctionne dès que 2 et 3 ont fini.
-3. Personne 1 : `coord-crash` et `partition` nécessitent `Crash` et `Partition`.
-
-## Workflow Git conseillé
-
-Une branche par personne (`feat/network`, `feat/coordinator`, `feat/participant`, `feat/scenarios`), fusionnée dans `main` par pull request. Comme chacun travaille dans son propre fichier, les fusions se font sans conflit.
+Un package par personne, donc pas de conflit entre les fichiers. `protocol/protocol.go` fixe les noms partagés (messages, états, constantes) dès le départ. Chacun a travaillé sur sa branche (`feat/network`, `feat/coordinator`, `feat/participant`, `feat/scenarios`), fusionnée dans `main` par pull request.
 
 ## Simplifications assumées
 

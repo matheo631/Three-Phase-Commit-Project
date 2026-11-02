@@ -1,14 +1,11 @@
 // Package scenario contient les scénarios de démonstration.
 //
-// RESPONSABLE : Personne 4
-//
-// Ce qui est DÉJÀ fourni :
 //   - setup() et execute() : créent les nœuds, lancent la simulation, attendent la fin
 //   - printSummary()       : affiche l'état final de chaque nœud
-//   - le scénario "nominal" complet, à utiliser comme MODÈLE pour les autres
+//   - checkConsistency()   : vérifie que tous les participants ont décidé pareil
 //
-// Ce qu'il te reste à faire (cherche "TODO(P4)") :
-//  1. checkConsistency()     : vérifier que tous les participants ont décidé pareil
+// Les 4 scénarios :
+//  1. runNominal()           : tout le monde vote oui
 //  2. runVoteNo()            : un participant vote non
 //  3. runCoordinatorCrash()  : le coordinateur crashe après PreCommit
 //  4. runPartition()         : partition réseau -> incohérence (limite du 3PC)
@@ -52,7 +49,7 @@ func Find(name string) (Scenario, bool) {
 }
 
 // ---------------------------------------------------------------------------
-// Outils communs aux scénarios (DÉJÀ FOURNIS)
+// Outils communs aux scénarios
 // ---------------------------------------------------------------------------
 
 // cluster regroupe tous les objets d'une simulation.
@@ -119,7 +116,7 @@ func (cl *cluster) printSummary(decision protocol.Decision) {
 }
 
 // ---------------------------------------------------------------------------
-// À compléter
+// Vérification et scénarios
 // ---------------------------------------------------------------------------
 
 // checkConsistency retourne true si tous les participants sont dans le même état.
@@ -136,7 +133,8 @@ func checkConsistency(parts []*participant.Participant) bool {
 	return true
 }
 
-// runNominal : tout le monde vote oui. (DÉJÀ FOURNI - MODÈLE À COPIER)
+// runNominal : tout le monde vote oui.
+// Attendu : les 3 phases se déroulent, tout le monde finit COMMITTED.
 func runNominal() {
 	cl := setup([]bool{true, true, true})
 	cl.log.Title("Scénario nominal : 3 participants votent OUI")
