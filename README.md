@@ -40,11 +40,29 @@ Sous Windows, `-race` a besoin de cgo, donc d'un compilateur C (`gcc`, par exemp
 | `coord-crash` | Le coordinateur crashe après PreCommit | Tous COMMITTED | **L'avantage du 3PC** : pas de blocage |
 | `partition` | Réseau coupé en {COORD, P1} / {P2, P3}, puis crash | P1 COMMITTED, P2 et P3 ABORTED | **La limite du 3PC** : incohérence |
 
-## Questions de l'exercice 2
+## Réponses aux questions
 
-**Quelle partie de l'algorithme avons-nous implémentée ?** Le protocole complet côté coordinateur et participants : les 3 phases (CanCommit, PreCommit, DoCommit), l'annulation, et surtout la règle de timeout des participants qui rend le 3PC non bloquant (en attente -> abort, préparé -> commit). Le réseau simulé permet d'injecter des pannes franches et des partitions. Nous n'avons pas implémenté le protocole de terminaison (élection d'un nouveau coordinateur).
+### Exercice 1 - Recherche théorique
 
-**Le code permet-il de visualiser un scénario de consensus ?** Oui. Chaque message envoyé, reçu ou perdu et chaque changement d'état est affiché avec l'heure et une couleur par nœud. Un résumé final donne l'état de chaque participant et indique si la décision est cohérente :
+**Q1. Quelle garantie de cohérence (forte, éventuelle, causale) est assurée par votre algorithme ?**
+
+Forte. Tous les nœuds appliquent la même décision, et une transaction validée l'est partout (atomicité). Cette garantie ne tient que si les hypothèses sont respectées, notamment l'absence de partition.
+
+**Q2. Quelle hypothèse de synchronisation (synchrone, partiellement synchrone, asynchrone) fait l'algorithme ?**
+
+Synchrone. Les délais de messages sont supposés bornés, ce qui rend les timeouts fiables pour détecter une panne. Sur un réseau asynchrone, un message simplement lent est pris pour une panne, et la règle de timeout peut alors produire des décisions contradictoires. C'est la raison pour laquelle Paxos ou Raft visent plutôt le modèle partiellement synchrone.
+
+### Exercice 2 - Démonstration en Go
+
+**Q1. Quelle partie de votre algorithme avez-vous choisi d'implémenter ?**
+
+Le protocole complet côté coordinateur et participants : les 3 phases (CanCommit, PreCommit, DoCommit), l'annulation, et surtout la règle de timeout des participants qui rend le 3PC non bloquant (en attente -> abort, préparé -> commit). Le réseau simulé permet d'injecter des pannes franches et des partitions. Nous n'avons pas implémenté le protocole de terminaison (élection d'un nouveau coordinateur).
+
+**Q2. Votre code permet-il de visualiser un scénario de consensus ?**
+
+Oui. Chaque message envoyé, reçu ou perdu et chaque changement d'état est affiché avec l'heure et une couleur par nœud. Un résumé final donne l'état de chaque participant et indique si la décision est cohérente. Les 4 scénarios montrent le déroulé normal, l'annulation sur un vote non, l'avantage du 3PC (crash du coordinateur sans blocage) et sa limite (incohérence en cas de partition).
+
+Extrait de la sortie :
 
 ```
 [+ 0.40s] P1    | état INIT -> WAITING

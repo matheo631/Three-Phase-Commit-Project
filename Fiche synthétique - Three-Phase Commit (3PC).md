@@ -53,9 +53,25 @@ La limite majeure est la partition : si une partie des participants reçoit PreC
 
 ## Réponses aux questions
 
-**Question 1 - Garantie de cohérence : forte.** Tous les nœuds appliquent la même décision, et une transaction validée l'est partout (atomicité). Cette garantie ne tient que si les hypothèses sont respectées, notamment l'absence de partition.
+### Exercice 1 - Recherche théorique
 
-**Question 2 - Hypothèse de synchronisation : synchrone.** Les délais de messages sont supposés bornés, ce qui rend les timeouts fiables pour détecter une panne. Sur un réseau asynchrone, un message simplement lent est pris pour une panne, et la règle de timeout peut alors produire des décisions contradictoires. C'est la raison pour laquelle Paxos ou Raft visent plutôt le modèle partiellement synchrone.
+**Q1. Quelle garantie de cohérence (forte, éventuelle, causale) est assurée par votre algorithme ?**
+
+Forte. Tous les nœuds appliquent la même décision, et une transaction validée l'est partout (atomicité). Cette garantie ne tient que si les hypothèses sont respectées, notamment l'absence de partition.
+
+**Q2. Quelle hypothèse de synchronisation (synchrone, partiellement synchrone, asynchrone) fait l'algorithme ?**
+
+Synchrone. Les délais de messages sont supposés bornés, ce qui rend les timeouts fiables pour détecter une panne. Sur un réseau asynchrone, un message simplement lent est pris pour une panne, et la règle de timeout peut alors produire des décisions contradictoires. C'est la raison pour laquelle Paxos ou Raft visent plutôt le modèle partiellement synchrone.
+
+### Exercice 2 - Démonstration en Go
+
+**Q1. Quelle partie de votre algorithme avez-vous choisi d'implémenter ?**
+
+Le protocole complet côté coordinateur et participants : les 3 phases (CanCommit, PreCommit, DoCommit), l'annulation, et surtout la règle de timeout des participants qui rend le 3PC non bloquant (en attente -> abort, préparé -> commit). Le réseau simulé permet d'injecter des pannes franches et des partitions. Nous n'avons pas implémenté le protocole de terminaison (élection d'un nouveau coordinateur).
+
+**Q2. Votre code permet-il de visualiser un scénario de consensus ?**
+
+Oui. Chaque message envoyé, reçu ou perdu et chaque changement d'état est affiché avec l'heure et une couleur par nœud. Un résumé final donne l'état de chaque participant et indique si la décision est cohérente. Les 4 scénarios montrent le déroulé normal, l'annulation sur un vote non, l'avantage du 3PC (crash du coordinateur sans blocage) et sa limite (incohérence en cas de partition).
 
 ## Utilisation réelle
 
