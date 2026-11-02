@@ -13,7 +13,7 @@ La fiche synthétique est dans [`Fiche synthétique - Three-Phase Commit (3PC).m
 | Mathéo Blachier | Squelette commun (`protocol`, `logger`, `main`), réseau simulé (`network`), fiche synthétique |
 | Hugo Bertagna | Coordinateur (`coordinator`) : les 3 phases, envoi et collecte des réponses |
 | François-Daniel Dao | Participant (`participant`) : machine à états et règle du timeout |
-| _(prénom)_ Rouhette | Scénarios de démonstration (`scenario`) et vérification de la cohérence |
+| Menehould Rouhette | Scénarios de démonstration (`scenario`) et vérification de la cohérence |
 
 ## Lancer la démo
 
